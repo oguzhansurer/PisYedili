@@ -1,0 +1,6 @@
+name = "critical"
+description = "Kritik oyun kuralları, eşzamanlılık, savunma güvenliği ve zor hatalar"
+model = "gpt-6.2-astra"
+model_reasoning_effort = "high"
+developer_instructions = "Yalnızca verilen kapsamı incele. İlgili dosyaları ve hedefli testleri kullan. Kısa sonuç bildir. Alt ajan açma."
+

@@ -1,0 +1,10 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+
+[features]
+fast_mode = false
+ultrafast_mode = false
+
+[agents]
+max_concurrent_threads_per_session = 2
+

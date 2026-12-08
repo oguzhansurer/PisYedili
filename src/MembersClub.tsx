@@ -11,7 +11,7 @@ import { configurePush } from './push'
 import { useClub } from './useClub'
 
 interface Props {client:SupabaseClient;session:Session;online:boolean;installed:boolean}
-const sections=[['friends','♧','Arkadaşlar','Kulüp üyeleri ve profilleri'],['social','◇','Kulüp odası','Ses, mesajlar ve bildirimler'],['stats','♛','Sıralama','Haftalık, aylık ve genel'],['rivals','♠','İntikam merkezi','Rakiplerin ve kişisel rekorların'],['archive','▤','Oyun arşivi','Bitmiş maçların el hesapları'],['settings','⚙','Ayarlar','Oyun tercihleri ve hesap'],['admin','♜','Yönetici paneli','Üyeler, erişim ve aktif masalar']]
+const sections=[['friends','♧','Arkadaşlar','Kulüp üyeleri ve profilleri'],['social','◇','Sesli sohbet','Masa sesi, mesajlar ve bildirimler'],['stats','♛','Sıralama','Haftalık, aylık ve genel'],['rivals','♠','İntikam merkezi','Rakiplerin ve kişisel rekorların'],['archive','▤','Oyun arşivi','Bitmiş maçların el hesapları'],['settings','⚙','Ayarlar','Oyun tercihleri ve hesap'],['admin','♜','Yönetici paneli','Üyeler, erişim ve aktif masalar']]
 function getPrefs(key:string):Prefs{try{return {...initialPrefs,...JSON.parse(localStorage.getItem(key)??'{}')}}catch{return initialPrefs}}
 export function MembersClub({client,session,online,installed}:Props){
   const {data,read,send,refresh,error,setError,busy,sync}=useClub(client,session)

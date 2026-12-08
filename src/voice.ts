@@ -4,7 +4,7 @@ interface Packet { kind: 'hello'|'ready'|'offer'|'answer'|'bye'; session: string
 interface Peer { session: string; pc: RTCPeerConnection; audio: HTMLAudioElement }
 export interface VoiceStatus { id: string; connected: boolean; speaking: boolean; muted: boolean }
 export async function connectVoice(db: SupabaseClient, room: string, me: string, members: string[],
-    update: (state: VoiceStatus[]) => void, warn: (s: string) => void) {
+    update: (state: VoiceStatus[]) => void, warn: (s: string) => void, onClosed: () => void) {
   const others = members.filter(id => id !== me)
   if (!others.length) throw Error('Ses için bir arkadaşının masaya katılmasını bekle.')
   if (!navigator.mediaDevices || !window.RTCPeerConnection) throw Error('Tarayıcı sesli sohbeti desteklemiyor.')
@@ -13,7 +13,10 @@ export async function connectVoice(db: SupabaseClient, room: string, me: string,
   const session = crypto.randomUUID()
   let closed = false
   let meter: AudioContext | undefined
-  try { meter = new AudioContext(); await meter.resume() } catch { /* Speaking detection is optional. */ }
+  try {
+    meter = new AudioContext()
+    void meter.resume().catch(() => undefined)
+  } catch { /* Speaking detection is optional. */ }
   const analysers = new Map<string,AnalyserNode>()
   const allowed = new Set(others)
   const send = async (id:string, packet:Omit<Packet,'session'>) => {
@@ -125,6 +128,7 @@ export async function connectVoice(db: SupabaseClient, room: string, me: string,
     void db.removeChannel(channel)
     void meter?.close().catch(()=>{})
     update([])
+    onClosed()
   }
   channel.subscribe(status=>{
     if(closed) return

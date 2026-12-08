@@ -61,7 +61,7 @@ export default function ClubExtras({client,userId,roomId,members=[],profileList=
     generation.current++;connection.current?.close();connection.current=null;setVoiceOn(false);setMic(true);setPeers([])
   }
   useEffect(()=>{
-    const interrupt=()=>{if(document.hidden && connection.current){stop();setMessage('Arka plana geçildi. Masaya döndüğünde sesi yeniden açabilirsin.')}}
+    const interrupt=()=>{if(document.hidden){const wasConnected=!!connection.current;stop();if(wasConnected)setMessage('Arka plana geçildi. Masaya döndüğünde sesi yeniden açabilirsin.')}}
     document.addEventListener('visibilitychange',interrupt)
     window.addEventListener('pagehide',stop)
     return()=>{stop();window.removeEventListener('pagehide',stop);document.removeEventListener('visibilitychange',interrupt)}
@@ -79,13 +79,19 @@ export default function ClubExtras({client,userId,roomId,members=[],profileList=
     await onProfileChanged?.()
   }
   return <section className="club-extras" aria-label="Kulüp araçları">
+    {!roomId && <p className="caption">Sesli sohbete başlamak için bir masa aç veya arkadaşının masasına katıl.</p>}
     {bubble&&createPortal(<div role="status" className="club-bubble">{bubble}</div>,document.body)}
     {roomId && <details open><summary>Masa sesi ve mesajlar</summary>
       <button disabled={busy || (!voiceOn && members.length<2)} onClick={()=>void run(async()=>{
         if(connection.current){stop();return}
         const revision=++generation.current
-        const conn=await connectVoice(client,roomId,userId,members,setPeers,setMessage)
-        if(revision!==generation.current){conn.close();return}
+        const conn=await connectVoice(client,roomId,userId,members,setPeers,setMessage,()=>{
+          if(revision!==generation.current)return
+          connection.current=null
+          setVoiceOn(false)
+          setMic(true)
+        })
+        if(revision!==generation.current||document.hidden){conn.close();return}
         connection.current=conn;setVoiceOn(true);setMic(true)
       })}>{voiceOn?'Sesli sohbetten ayrıl':'Sesli sohbete bağlan'}</button>
       {voiceOn&&<button onClick={()=>{connection.current?.setMic(!mic);setMic(!mic)}}>{mic?'Mikrofonu kapat':'Mikrofonu aç'}</button>}

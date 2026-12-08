@@ -1,1 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="26" fill="#080808"/><g transform="rotate(-8 64 64)"><rect x="30" y="18" width="68" height="92" rx="8" fill="#800020"/><path d="M37 24h48a5 5 0 0 1 5 5v69a5 5 0 0 1-5 5H37a5 5 0 0 1-5-5V29a5 5 0 0 1 5-5" fill="#f3ede0"/><path d="M44 40h35v8L59 86H47l21-36H44z" fill="#171317"/><path d="m75 83 4-6 4 6-4 6z" fill="#800020"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="felt" cx=".62" cy=".28" r=".82">
+      <stop stop-color="#542238"/><stop offset="1" stop-color="#100a10"/>
+    </radialGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fff5db"/><stop offset="1" stop-color="#e7ca94"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#felt)"/>
+  <rect x="7" y="7" width="114" height="114" rx="25" fill="none" stroke="#be875e" stroke-opacity=".43"/>
+  <g transform="rotate(15 76 63)">
+    <rect x="49" y="25" width="53" height="78" rx="8" fill="#100b12" opacity=".8"/>
+    <rect x="47" y="21" width="53" height="78" rx="8" fill="#781d3b" stroke="#df9c88" stroke-width="1.7"/>
+    <path d="m86 30 5 7-5 7-5-7z" fill="#f3b99d"/>
+  </g>
+  <g transform="rotate(-12 56 65)">
+    <rect x="29" y="25" width="57" height="83" rx="8" fill="#100b12" opacity=".65"/>
+    <rect x="25" y="21" width="57" height="83" rx="8" fill="url(#paper)" stroke="#ffe8b5" stroke-width="1.5"/>
+    <path d="M37 39h35v8L52 86H40l21-37H37z" fill="#351222"/>
+    <path d="m70 81 4 5-4 5-4-5z" fill="#9d2d49"/>
+  </g>
+</svg>

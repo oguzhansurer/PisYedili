@@ -20,13 +20,17 @@ export function serviceDatabase() {
   }
   return database
 }
-export async function authorize(token: string) {
+export async function authenticate(token: string) {
   if (!token || token.length > 12000) throw new GameFault(401, 'Giriş yapmalısın.')
   const db = serviceDatabase()
   const {data, error} = await db.auth.getUser(token)
   if (error || !data.user) throw new GameFault(401, 'Oturumun sona erdi. Tekrar giriş yap.')
-  const member = await db.from('pis_members').select('*').eq('user_id', data.user.id).eq('enabled', true).maybeSingle()
+  return {db, userId: data.user.id}
+}
+export async function authorize(token: string) {
+  const {db,userId} = await authenticate(token)
+  const member = await db.from('pis_members').select('*').eq('user_id', userId).eq('enabled', true).maybeSingle()
   if (member.error) throw new GameFault(503, 'Üyelik bilgileri şu an okunamıyor.')
   if (!member.data) throw new GameFault(403, 'Bu masaya erişim iznin yok.')
-  return {db, userId: data.user.id, member: memberView(member.data as MemberRow)}
+  return {db, userId, member: memberView(member.data as MemberRow)}
 }

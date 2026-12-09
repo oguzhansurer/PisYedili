@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { authorize, GameFault } from './auth.js'
+import { authenticate, GameFault } from './auth.js'
 import { guard, isUuid, plan, render, validDate, type Context, type Input } from './rooms.js'
 import { combineFacts, type Fact } from './statistics.js'
 import { deliverInvite } from './deliverPush.js'
@@ -107,12 +107,16 @@ export async function execute(db:SupabaseClient,actor:string,input:Input){
       return render(ctx,actor)
     }
     const w=plan(ctx,actor,input)
-    const {error}=await db.rpc('pis_commit',{p_actor:actor,p_op:op,p_fingerprint:hash,p_action:input.action,
+    const {data:committed,error}=await db.rpc('pis_commit',{p_actor:actor,p_op:op,p_fingerprint:hash,p_action:input.action,
       p_room:w.roomId,p_version:w.expected,p_code:w.code,p_state:w.state,p_extra:w.extra})
     if(error){
       if(input.action==='create' && error.code==='23505' && error.message.includes('pis_rooms_code_key')) continue
       if(input.action==='join' && error.message==='PIS_VERSION') continue
       databaseFault(error)
+    }
+    // A successful move stores this exact state at version + 1. Duplicate commits read back the current room.
+    if(input.action==='move' && committed===true && w.state && ctx.room){
+      return render({...ctx,room:{...ctx.room,state:w.state,version:ctx.room.version+1}},actor)
     }
     if(input.action==='invite') {
       try { await deliverInvite(db,actor,w.extra.targetId as string,w.code!) } catch { /* The in-app invitation is already durable. */ }
@@ -136,7 +140,7 @@ export async function handleGameRequest(req:Request):Promise<Response>{
     let body:unknown
     try {body=JSON.parse(raw)} catch {throw new GameFault(400,'JSON okunamadı.')}
     guard(body && typeof body==='object' && !Array.isArray(body) && 'action' in body && typeof body.action==='string','İşlem gerekli.')
-    const {db,userId}=await authorize(auth[1])
+    const {db,userId}=await authenticate(auth[1])
     return jsonReply(200,await execute(db,userId,body as Input))
   } catch(e) {
     if(e instanceof GameFault) return jsonReply(e.status,{error:e.message})

@@ -161,7 +161,7 @@ test('beş yalıtılmış oturum aynı masada oynar, tekrarlar ve yeniden bağla
           await touch.detach()
         } else await from.dragTo(to)
         if(view.rules.cards[view.hand[i].rank].chooseSuit)
-          await current.page.getByRole('button',{name:/Maça/}).click()
+          await current.page.getByRole('button',{name:'♠ Maça',exact:true}).click()
         dragged=true
       }else if(view.legal.draw)await field.locator('.draw-pile').tap()
       else await field.getByRole('button',{name:'Pas geç'}).tap()
@@ -177,4 +177,3 @@ test('beş yalıtılmış oturum aynı masada oynar, tekrarlar ve yeniden bağla
     await Promise.all(contexts.map(c=>c.close()))
   }
 })
-

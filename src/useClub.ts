@@ -7,6 +7,7 @@ const roomActions=new Set(['ready','rules','start','move','pause','resume','leav
 export function useClub(client:SupabaseClient,session:Session){
   const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[sync,setSync]=useState('Bağlanıyor')
   const live=useRef(true),sequence=useRef(0),working=useRef(false),current=useRef(data),retry=useRef<{key:string;id:string}|null>(null)
+  const refreshAfterSend=useRef(false)
   const read=useCallback((p:Payload)=>callGame(client,session,p),[client,session.user.id])
   const apply=useCallback((v:Snapshot)=>{current.current=v;setData(v)},[])
   const refresh=useCallback(async()=>{
@@ -16,7 +17,13 @@ export function useClub(client:SupabaseClient,session:Session){
   },[read,apply])
   useEffect(()=>{
     live.current=true;void refresh();let timer:ReturnType<typeof setTimeout>
-    const request=()=>{clearTimeout(timer);timer=setTimeout(()=>void refresh(),75)}
+    const request=()=>{
+      clearTimeout(timer)
+      timer=setTimeout(()=>{
+        if(working.current)refreshAfterSend.current=true
+        else void refresh()
+      },16)
+    }
     const visible=()=>{if(!document.hidden)request()}
     const channel=client.channel('pis-signals-'+session.user.id).on('postgres_changes',{event:'*',schema:'public',table:'pis_signals',filter:'user_id=eq.'+session.user.id},request)
       .subscribe(s=>{if(!live.current)return;if(s==='SUBSCRIBED'){setSync('Bağlı');request()}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(s))setSync('Yeniden bağlanıyor')})
@@ -31,7 +38,13 @@ export function useClub(client:SupabaseClient,session:Session){
     const id=retry.current.id;working.current=true;++sequence.current;setBusy(true);setError('')
     try{const d=await read({...body,operationId:id});retry.current=null;if(live.current){++sequence.current;apply(d)}return true}
     catch(e){const msg=e instanceof Error?e.message:'İşlem tamamlanamadı.';if(live.current){await refresh();setError(msg)}return false}
-    finally{working.current=false;if(live.current)setBusy(false)}
+    finally{
+      working.current=false
+      if(live.current){
+        setBusy(false)
+        if(refreshAfterSend.current){refreshAfterSend.current=false;void refresh()}
+      }
+    }
   },[read,refresh,apply])
   const game=data?.room?.game,active=!!game&&data?.room?.status!=='finished'
   useEffect(()=>{setMatchActive(active);return()=>setMatchActive(false)},[active])

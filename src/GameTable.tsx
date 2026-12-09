@@ -14,8 +14,10 @@ export function GameTable({me,room,members,send,busy,back,social,prefs,photos}:P
   const previous=useRef<{version:number;top:string;dir:number;deck:number;refills:number;turn:string;phase:string}|null>(null)
   const host=room.hostId===me.id,paused=room.status==='paused',locked=paused||busy
   const who=(id:string)=>members.find(m=>m.id===id)
-  const ordered=[...game.players.slice(game.players.findIndex(p=>p.id===me.id)+1),...game.players.slice(0,game.players.findIndex(p=>p.id===me.id))]
-  const current=game.players.find(p=>p.id===me.id)
+  const seat=game.players.findIndex(p=>p.id===me.id)
+  const ordered=[...game.players.slice(seat+1),...game.players.slice(0,seat)]
+  const current=game.players[seat]
+  const playable=new Set(game.legal.play)
   const move=(type:string,extra:Record<string,unknown>={})=>send({action:'move',move:{type,...extra}})
   useEffect(()=>{
     const old=previous.current
@@ -35,7 +37,7 @@ export function GameTable({me,room,members,send,busy,back,social,prefs,photos}:P
   },[game,me.id,prefs])
   useEffect(()=>{setChoose(null);setDrag(null);start.current=null},[room.version])
   function play(card:Card){
-    if(locked||!game.legal.play.includes(card.id))return
+    if(locked||!playable.has(card.id))return
     if(game.rules.cards[card.rank]?.chooseSuit&&game.hand.length>1)setChoose(card)
     else void move('play',{cardId:card.id})
   }
@@ -60,13 +62,13 @@ export function GameTable({me,room,members,send,busy,back,social,prefs,photos}:P
       {ordered.map((p,i)=><div className={'seat seat-'+i+(game.turn===p.id?' active':'')} key={p.id}><Avatar m={who(p.id)} photo={photos[p.id]}/><div><b className="player-name">{who(p.id)?.nickname}</b><small>{who(p.id)?.name} · {p.count} kart · {p.score} puan</small>{p.skips>0&&<em>{p.skips} TUR PAS</em>}</div></div>)}
       <div className={'piles '+(drag?'drop-on':'')} ref={drop}><div className="pile"><button className="draw-pile" aria-label={'Kart çek. Destede '+game.deckCount+' kart'} disabled={locked||!game.legal.draw} onClick={()=>move('draw')}><b>7</b></button><small>{game.deckCount?game.deckCount+' KART':'DESTE BOŞ'}</small></div>
       <div className="pile"><div className="played" key={game.top.id}><Face card={game.top}/></div><small>AÇIK DESTE</small></div>
-      <div className="pile-info"><strong aria-label="Oyun yönü">{game.direction===1?'↻':'↺'} {game.activeSuit?suits[game.activeSuit][0]:'✦'}</strong><small>{game.activeSuit?suits[game.activeSuit][1]:'Serbest tür'}</small><span className="streak">Seri ×{game.sevenStreak}</span>{game.pendingDraw>0&&<small>+{game.pendingDraw} kart<br/>Bitiş ×{game.sevenStreak?game.sevenStreak*game.rules.cards['7'].seriesMultiplier:1}</small>}</div></div>
+      <div className="pile-info"><strong aria-label={game.direction===1?'Oyun yönü sağa':'Oyun yönü sola'}>{game.direction===1?'↺':'↻'} {game.activeSuit?suits[game.activeSuit][0]:'✦'}</strong><small>{game.activeSuit?suits[game.activeSuit][1]:'Serbest tür'}</small><span className="streak">Seri ×{game.sevenStreak}</span>{game.pendingDraw>0&&<small>+{game.pendingDraw} kart<br/>Bitiş ×{game.sevenStreak?game.sevenStreak*game.rules.cards['7'].seriesMultiplier:1}</small>}</div></div>
       {paused||game.phase==='blocked'||game.phase==='scoring'?<div className="game-overlay"><div><h2>{paused?'Oyun duraklatıldı':game.phase==='blocked'?'Masada hamle kalmadı':'Elin hesabı'}</h2><p>{paused?'Masa sahibi devam ettirebilir.':game.lastEvent}</p>
       {!paused&&progress&&<div className="caption" aria-live="polite">{who(progress.player)?.nickname} · {progress.pending} kart bekliyor · {progress.totalDrawn} kart çekildi · +{progress.earnedPoints} puan{progress.lastChain&&<b className="chain-toast">+{progress.lastChain.amount} kart daha{progress.lastChain.rank==='JOKER'?' / +'+game.rules.cards.JOKER.points+' puan':''}</b>}</div>}
       {game.refills>0&&<strong className="refill-banner">HÖH!! ×{game.refills}</strong>}{paused&&host&&<button className="btn" disabled={busy} onClick={()=>send({action:'resume'})}>Oyuna devam et</button>}{!paused&&game.legal.settle&&<button className="btn" disabled={busy} onClick={()=>move('settle')}>Hesaplamaya devam et</button>}{game.phase==='blocked'&&host&&<button className="btn" disabled={busy} onClick={()=>send({action:'rematch'})}>Rövanş masası aç</button>}</div></div>:null}
     </div>
     <div className="hand-bar"><div><b className="player-name">{me.nickname}</b> <span>{me.name} · {game.hand.length} kart · {current?.score??0} puan</span>{!!current?.skips&&<em> · {current.skips} TUR PAS</em>}</div><strong aria-live="polite">{paused?'Duraklatıldı':game.turn===me.id?'Sıra sende':(who(game.turn)?.nickname??'Rakip')+' oynuyor'}</strong><div className="row"><button className="chip" disabled={locked||!game.legal.last} onClick={()=>move('last')}>Son kart!</button><button className="chip" disabled={locked||!game.legal.pass} onClick={()=>move('pass')}>Pas geç</button></div></div>
-    <div className="hand" aria-label="Elindeki kartlar">{game.hand.map(c=><button key={c.id} className={'hand-card '+(game.legal.play.includes(c.id)?'valid':'')} aria-label={cardName(c)+' oyna'} disabled={locked||!game.legal.play.includes(c.id)}
+    <div className="hand" aria-label="Elindeki kartlar">{game.hand.map(c=><button key={c.id} className={'hand-card '+(playable.has(c.id)?'valid':'')} aria-label={cardName(c)+' oyna'} disabled={locked||!playable.has(c.id)}
       onPointerDown={e=>{skipClick.current=false;start.current={id:c.id,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}}
       onPointerMove={e=>{if(start.current?.id===c.id&&start.current.y-e.clientY>14)setDrag(c.id)}}
       onPointerCancel={()=>{start.current=null;setDrag(null)}} onPointerUp={e=>pointerUp(e,c)} onClick={()=>{if(!skipClick.current)play(c);skipClick.current=false}}><Face card={c}/></button>)}</div></>}</div>

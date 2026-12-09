@@ -1,5 +1,5 @@
 # PİS 7 durum kaydı
 
-- Üretim derlemesi ve 70 yerel test geçti. Chromium ve iPhone WebKit emülasyonunda kurulum, çevrim dışı kabuk ve beş oyunculu akış doğrulandı.
-- GitHub main dalı yüklendi. Pırıltı’nın ayrı Free projesinde oyun ve kulüp migration’ları uygulandı.
-- Beş üyelik yuvası hazır. Canlı Auth hesapları, Vercel dağıtımı, gerçek Realtime, bildirimler ve fiziksel iPhone doğrulaması bekliyor.
+- Normal tur sağdaki komşuya ilerler. Oynanabilir kartı olmayan oyuncu sunucuda bir kart çeker. Kart uygunsa aynı oyuncu oynar, uymazsa sıra ilerler.
+- 74 oyun motoru ve sunucu testi ile üretim derlemesi geçti.
+- Pırıltı Free ve Vercel Hobby üzerinde yayında. Fiziksel iPhone ile ses ve bildirim teslimi doğrulaması bekliyor.

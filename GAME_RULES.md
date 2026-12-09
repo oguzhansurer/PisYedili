@@ -2,13 +2,13 @@
 
 ## Dağıtım ve masa
 
-İki ila beş üye oynar. Her el iki standart 52 kartlık deste ve toplam iki Joker ile başlar. Aynı değerdeki fiziksel kartların ayrı kimlikleri vardır. Sunucu 106 kartı Web Crypto ile karıştırır ve herkese sırayla yedişer kart dağıtır. İlk elde oturma sırasındaki ilk üye başlar. Sonraki her elde başlangıç hakkı bir koltuk ilerler. Başlangıç yönü saat yönüdür.
+İki ila beş üye oynar. Her el iki standart 52 kartlık deste ve toplam iki Joker ile başlar. Aynı değerdeki fiziksel kartların ayrı kimlikleri vardır. Sunucu 106 kartı Web Crypto ile karıştırır ve herkese sırayla yedişer kart dağıtır. İlk elde oturma sırasındaki ilk üye başlar. Sonraki her elde başlangıç hakkı bir koltuk ilerler. Normal sırada her oyuncudan sonra sağındaki komşusu oynar. 10 ile yön tersine dönünce sıra soldaki komşuya geçer.
 
 Açılış kartı kalan kartlar arasında 2, 3, 4, 5, 6, 8, 9, Q veya K değerinden seçilir. Açılış sırasında kart etkisi tetiklenmez. Oyuncu yalnız kendi elini, rakiplerin kart sayılarını, açık kartı ve kapalı destenin sayısını görebilir.
 
 ## Hamleler
 
-Oyuncu açık kartla aynı değerde veya aktif türde bir kart oynar. Geçerli kartı yoksa bir kart çeker ve sıra ilerler. Deste boşsa pas geçer. Masada aktif bir seri varsa oyuncu aynı değeri oynayabilir veya cezayı kabul edebilir. Ek hamle hakkından pas ile vazgeçebilir.
+Oyuncu açık kartla aynı değerde veya aktif türde bir kart oynar. Normal sırası geldiğinde elinde oynanabilir kart yoksa sunucu desteden otomatik olarak bir kart verir. Çekilen kart uygunsa sıra oyuncuda kalır ve kartı kendisi oynar. Kart uygun değilse sıra sıradaki oyuncuya geçer. Deste zaten boşsa oyuncu pas geçer. Masada aktif bir seri varsa oyuncu aynı değeri oynayabilir veya cezayı kabul edebilir. Ek hamle hakkından pas ile vazgeçebilir.
 
 | Kart | Oynandığında | Elde puanı | Bitiş |
 | --- | --- | ---: | ---: |
@@ -60,5 +60,5 @@ Tüm zincir açıkken tam 106 kartlık yeni bir paketin üretebileceği toplam y
 - **Son kart.** Bildirim varsayılan olarak açıktır. Elinde iki kart bulunan oyuncu kendi sırası geldiğinde “Son kart” deyip bir kart oynar. Bildirimsiz bir karta düşerse varsayılan ceza sıfırdır. Oda eksik bildirim için çekilecek kart sayısı seçebilir veya bildirimi kapatabilir.
 - **Süre.** Varsayılan sınır yoktur. Süre ayarlı masada sona eren tur, sunucu saatine göre çözülür. Bekleyen seri borcu tahsil edilir. Diğer durumlarda sıra geçer. Süre aşımı eylemi kart seçmez.
 - **Maç sonu.** Varsayılan bir eldir. El sınırı, puan sınırı veya her ikisi etkin olabilir. İki sınır etkinse ilk ulaşılan sınır maçı kapatır. Yalnız puanla oynanacaksa el sınırı sıfıra ayarlanır. Tek elli oyunu ilk bitiren kazanır. Birden çok elde en düşük toplam cezaya sahip üyeler kazanır. En düşük puan eşitse birincilik paylaşılır.
-- **Açılış ve normal çekiş.** Sabit başlangıç davranışı ilk açık karta etki yüklemez. Normal çekişten sonra sıra ilerler. Bu iki davranış ve Jokerin çektiği turu geçme varsayımı grubun ilk canlı oyununda teyit edilecek ev kurallarıdır. Jokerin çekiş turu davranışı profilden değiştirilebilir.
+- **Açılış ve Joker.** Açılış kartının etkisiz kalması ve Jokerin hedefinin çekiş turunu geçmesi grubun ilk canlı oyununda teyit edilecek ev kurallarıdır. Jokerin çekiş turu davranışı profilden değiştirilebilir.
 

@@ -7,7 +7,7 @@ function card(rank:Rank,suit:Suit='hearts'):Card {
 }
 function fixture(ids=['a','b','c'],rules?:unknown) {
   const g=createGame(ids,rules)
-  g.discard=[card('4')];g.activeSuit='hearts'
+  g.discard=[card('4')];g.activeSuit='hearts';g.turn=ids[0]
   g.stock=Array.from({length:35},()=>card('2'))
   for(const id of ids) g.hands[id]=[card('5'),card('6')]
   return g
@@ -21,6 +21,14 @@ function score(g:Game) {
   while(g.phase==='scoring') g=run(JSON.parse(JSON.stringify(g)) as Game,g.ids[0],'settle')
   return g
 }
+function seededDeal(seed:number,deal:()=>Game) {
+  const random=vi.spyOn(crypto,'getRandomValues').mockImplementation(buffer=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    if(buffer instanceof Uint32Array) buffer[0]=seed
+    return buffer
+  })
+  try {return deal()} finally {random.mockRestore()}
+}
 describe('Sabit deste, erişim ve geçerli hamleler',()=>{
   it.each([2,3,4,5])('%i kişi için 106 bağımsız kart dağıtır',n=>{
     const ids=['a','b','c','d','e'].slice(0,n), g=createGame(ids)
@@ -29,8 +37,8 @@ describe('Sabit deste, erişim ve geçerli hamleler',()=>{
     expect(all.filter(c=>c.rank==='JOKER')).toHaveLength(2)
     for(const rank of ranks.filter(r=>r!=='JOKER')) expect(all.filter(c=>c.rank===rank)).toHaveLength(8)
     expect(new Set(all.map(c=>c.id)).size).toBe(106)
-    for(const id of ids) expect(g.hands[id].length).toBe(7)
-    expect(g.stock).toHaveLength(105-7*n)
+    for(const id of ids) expect(g.hands[id].length).toBeGreaterThanOrEqual(7)
+    expect(g.stock).toHaveLength(105-Object.values(g.hands).flat().length)
   })
   it('üye sayısını ve kimliklerini doğrular',()=>{
     for(const ids of [[],['a'],['a','b','c','d','e','f'],['a','a'],['constructor','a']])
@@ -40,17 +48,17 @@ describe('Sabit deste, erişim ve geçerli hamleler',()=>{
     const g=createGame(['a','b','c','d','e'])
     for(const id of g.ids) {
       const v=viewGame(g,id), wire=JSON.stringify(v)
-      expect(v.hand).toEqual(g.hands[id]);expect(v.deckCount).toBe(70)
+      expect(v.hand).toEqual(g.hands[id]);expect(v.deckCount).toBe(g.stock.length)
       for(const c of [...g.stock,...g.ids.filter(i=>i!==id).flatMap(i=>g.hands[i])])
         expect(wire).not.toContain(c.id)
-      v.hand.pop();expect(g.hands[id]).toHaveLength(7)
+      v.hand.pop();expect(g.hands[id]).toHaveLength(v.hand.length+1)
     }
     expect(()=>viewGame(g,'outsider')).toThrow()
     expect(()=>run(g,'outsider','settle')).toThrow()
   })
   it('sıra, tür/değer ve sahiplik denetimlerini mutasyon olmadan yapar',()=>{
     const g=fixture(), wrong=card('3','clubs'), good=card('4','clubs')
-    g.hands.a.push(wrong,good)
+    g.hands.a.push(wrong,good);g.hands.b.push(card('5','clubs'))
     for(const [id,c] of [['b',g.hands.b[0]],['a',wrong],['a',g.hands.b[0]]] as const)
       expect(()=>applyMove(g,id,{type:'play',cardId:c.id})).toThrow()
     expect(()=>run(g,'a','pass')).toThrow();expect(()=>run(g,'a','draw')).toThrow()
@@ -60,20 +68,65 @@ describe('Sabit deste, erişim ve geçerli hamleler',()=>{
     for(const input of [null,{},[],{type:'invented'},{type:'play',cardId:123}])
       expect(()=>applyMove(g,'a',input)).toThrow()
   })
-  it('normal çekilen özel kart otomatik ceza üretmez',()=>{
-    const g=fixture();g.hands.a=[card('3','clubs')];g.stock=[card('JOKER')]
+  it('dağıtımdan sonra ilk oyuncu uyumsuz çekerse başlangıç sırası ilerler',()=>{
+    const g=seededDeal(2,()=>createGame(['a','b']))
+    expect(g.hands.a).toHaveLength(8);expect(g.hands.b).toHaveLength(7)
+    expect(g.turn).toBe('b');expect(viewGame(g,'b').legal.play.length).toBeGreaterThan(0)
+  })
+  it('otomatik çekilen vale elde kalır, tür seçimi ve etkisi oynandığında gerçekleşir',()=>{
+    const g=fixture(),jack=card('J','clubs')
+    g.hands.b=[card('9','clubs')];g.stock=[card('2'),jack]
+    const n=play(g,'a','5')
+    expect(n.turn).toBe('b');expect(n.stock).toHaveLength(1)
+    expect(n.penalties).toHaveLength(0);expect(n.activeSuit).toBe('hearts')
+    const own=viewGame(n,'b')
+    expect(own.legal).toMatchObject({play:[jack.id],draw:false,pass:false,last:true})
+    expect(JSON.stringify(viewGame(n,'a'))).not.toContain(jack.id)
+    expect(()=>run(n,'b','draw')).toThrow()
+    expect(()=>play(n,'b','J')).toThrow()
+    expect(play(n,'b','J','diamonds').activeSuit).toBe('diamonds')
+  })
+  it('her oynayamayan oyuncu yalnız bir kart çeker ve oynayabilen oyuncuda durur',()=>{
+    const g=fixture(),first=card('2','clubs'),second=card('3','spades')
+    g.hands.b=[card('9','clubs')];g.hands.c=[card('8','spades')]
+    g.stock=[card('K'),second,first]
+    const n=play(g,'a','5')
+    expect(n.hands.b.at(-1)).toEqual(first);expect(n.hands.c.at(-1)).toEqual(second)
+    expect(n.turn).toBe('a');expect(n.stock).toHaveLength(1)
+    expect(n.discard).toHaveLength(2);expect(n.version).toBe(g.version+1)
+  })
+  it('tüm çekişler uyumsuzsa deste boşalınca durur ve masasını paslarla kilitler',()=>{
+    let g=fixture(['a','b'])
+    g.hands.a=[card('4','clubs'),card('9','spades')];g.hands.b=[card('9','spades')]
+    g.stock=Array.from({length:5},()=>card('2','hearts'))
+    g=play(g,'a','4')
+    expect(g.stock).toHaveLength(0);expect(g.hands.a).toHaveLength(3);expect(g.hands.b).toHaveLength(4)
+    expect(g.turn).toBe('a');expect(viewGame(g,'a').legal.pass).toBe(true)
+    g=run(run(g,'a','pass'),'b','pass')
+    expect(g.phase).toBe('blocked')
+  })
+  it('kayıtlı eski turu tüm üyelere tutarlı gösterir ve çekilen kartı yalnız bir kez işler',()=>{
+    const g=fixture(),joker=card('JOKER')
+    g.hands.a=[card('3','clubs')];g.stock=[joker]
+    const own=viewGame(g,'a'),other=viewGame(g,'b')
+    expect(own.legal.play).toEqual([joker.id]);expect(own.deckCount).toBe(0)
+    expect(other.players[0].count).toBe(2);expect(JSON.stringify(other)).not.toContain(joker.id)
+    expect(g.stock).toHaveLength(1);expect(viewGame(g,'a')).toEqual(own)
     const n=run(g,'a','draw')
-    expect(n.hands.a).toHaveLength(2);expect(n.penalties).toHaveLength(0);expect(n.turn).toBe('b')
+    expect(n.hands.a).toHaveLength(2);expect(n.penalties).toHaveLength(0);expect(n.turn).toBe('a')
+    expect(()=>run(n,'a','draw')).toThrow()
+    const played=applyMove(g,'a',{type:'play',cardId:joker.id})
+    expect(played.discard.at(-1)).toEqual(joker);expect(played.hands.a).toHaveLength(1)
   })
 })
 
 describe('Özel kartlar ve normal oyun cezaları',()=>{
   it.each(suits)('vale %s seçer; seçim gelene kadar durum değişmez',suit=>{
     const g=fixture();g.hands.a=[card('J','clubs'),card('8')]
+    g.hands.b=[card('3',suit),card('3',suits.find(s=>s!==suit)!)]
     expect(()=>play(g,'a','J')).toThrow()
     const n=play(g,'a','J',suit)
     expect(n.activeSuit).toBe(suit);expect(n.turn).toBe('b');expect(n.discard.at(-1)?.suit).toBe('clubs')
-    n.hands.b=[card('3',suit),card('3',suits.find(s=>s!==suit)!)]
     expect(viewGame(n,'b').legal.play).toEqual([n.hands.b[0].id])
   })
   it('bitiren vale tür seçmeden oynanır',()=>{
@@ -218,7 +271,7 @@ describe('Kural profili ve maç geçişleri',()=>{
   })
   it('özel deste çekme, sıra atlama, tür ve puan kurallarını uygular',()=>{
     const g=fixture(['a','b','c'],{cards:{'8':{chooseSuit:true,reverse:true,draw:2,skip:1,drawEndsTurn:false,points:99}}})
-    g.hands.a.unshift(card('8'))
+    g.hands.a.unshift(card('8'));g.hands.b.push(card('2','diamonds'))
     const n=play(g,'a','8','diamonds')
     expect(n.turn).toBe('b');expect(n.activeSuit).toBe('diamonds');expect(n.hands.c).toHaveLength(4)
     expect(n.direction).toBe(-1);expect(n.penalties[0]).toMatchObject({from:'a',to:'c',drawn:2})
@@ -242,7 +295,7 @@ describe('Kural profili ve maç geçişleri',()=>{
   })
   it('vale ve Joker eşleştirme profillerine uyar',()=>{
     const g=fixture(['a','b'],{jackMode:'match',jokerMode:'match'})
-    g.hands.a=[card('J','clubs'),card('JOKER')]
+    g.hands.a=[card('J','clubs'),card('JOKER')];g.stock=[]
     expect(viewGame(g,'a').legal.play).toHaveLength(0)
     g.discard=[card('10')]
     expect(viewGame(g,'a').legal.play).toEqual([g.hands.a[1].id])
@@ -267,9 +320,9 @@ describe('Kural profili ve maç geçişleri',()=>{
     const g=fixture(['a','b'],{rounds:2});g.hands.a=[card('4')]
     const first=score(play(g,'a','4'))
     expect(first.phase).toBe('roundEnd');expect(first.totals.b).toBe(11)
-    const next=run(first,'a','nextRound')
+    const next=seededDeal(134,()=>run(first,'a','nextRound'))
     expect(next.round).toBe(2);expect(next.turn).toBe('b');expect(next.totals.b).toBe(11)
-    expect(next.hands.a).toHaveLength(7);expect(next.history).toHaveLength(1)
+    expect(next.hands.a).toHaveLength(7);expect(next.hands.b).toHaveLength(8);expect(next.history).toHaveLength(1)
     next.hands.b=[card('4')];next.hands.a=[card('5'),card('6')];next.activeSuit='hearts'
     const complete=score(play(next,'b','4'))
     expect(complete.phase).toBe('matchEnd');expect(complete.winners).toEqual(['a','b'])

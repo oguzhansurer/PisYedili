@@ -133,6 +133,9 @@ function timer(g:Game) {
   g.deadline = g.rules.turnSeconds && g.phase === 'playing' ? Date.now()+1000*g.rules.turnSeconds : null
 }
 export function createGame(ids:string[],rules?:unknown):Game {
+  return dealRound(ids,rules,1)
+}
+function dealRound(ids:string[],rules:unknown,round:number):Game {
   if (!Array.isArray(ids) || ids.length<2 || ids.length>5 || new Set(ids).size!==ids.length ||
     ids.some(id=>typeof id!=='string' || !id.trim() || id.length>128 || id in Object.prototype))
     fail('İki ila beş farklı üye gerekli.')
@@ -140,11 +143,12 @@ export function createGame(ids:string[],rules?:unknown):Game {
   for(let i=0;i<7;i++) for(const id of ids) hands[id].push(stock.pop()!)
   const index=stock.findIndex(c=>['2','3','4','5','6','8','9','Q','K'].includes(c.rank))
   const [opening]=stock.splice(index,1)
-  const g:Game={ids:[...ids],rules:validateRules(rules),hands,stock,discard:[opening],turn:ids[0],
-    direction:1,activeSuit:opening.suit!,phase:'playing',version:1,round:1,pending:null,extra:null,
+  const g:Game={ids:[...ids],rules:validateRules(rules),hands,stock,discard:[opening],turn:ids[(round-1)%ids.length],
+    direction:1,activeSuit:opening.suit!,phase:'playing',version:1,round,pending:null,extra:null,
     skips:byId(ids,()=>0),forced:byId(ids,()=>0),afterVisit:byId(ids,()=>0),announced:byId(ids,()=>false),passed:[],
     lastEvent:'Kartlar dağıtıldı.',deadline:null,totals:byId(ids,()=>0),result:null,history:[],scoring:null,
     winner:null,winners:[],penalties:[],longestStreak:0,plays:byId(ids,()=>({})),longestSevenByPlayer:byId(ids,()=>0)}
+  resolveOrdinaryDraws(g)
   timer(g)
   return g
 }
@@ -245,7 +249,7 @@ function settle(g:Game) {
 function legal(g:Game, actor:string) {
   const active=g.phase==='playing' && actor===g.turn && !g.skips[actor]
   const play=active ? g.hands[actor].filter(c=>playable(g,c)).map(c=>c.id) : []
-  return {play,draw:active && !g.extra && (!!g.pending || (!play.length && !!g.stock.length)),
+  return {play,draw:active && !g.extra && !!g.pending,
     pass:active && (!!g.extra || (!g.pending && !play.length && !g.stock.length)),
     last:active && g.rules.lastWarning && g.hands[actor].length===2 && !g.announced[actor],
     settle:g.phase==='scoring',nextRound:g.phase==='roundEnd'}
@@ -295,19 +299,30 @@ function play(g:Game,actor:string,id:unknown,choice:unknown) {
   }
   advance(g)
 }
-function draw(g:Game,actor:string) {
-  if(g.pending) {
-    const {amount,source,rank,contributions}=g.pending
-    for (const part of contributions??[{from:source,amount}])
-      penalize(g,part.from,actor,part.amount,rank,!g.rules.cards[rank].drawEndsTurn)
-    g.pending=null
-    g.lastEvent='Seri cezası karşılandı.'
-    if(!g.rules.cards[rank].drawEndsTurn && !g.skips[actor]) return
-  } else {
-    g.hands[actor].push(g.stock.pop()!)
-    g.announced[actor]=false;g.passed=[];g.lastEvent='Bir kart çekildi.'
+function collectSeries(g:Game,actor:string) {
+  const {amount,source,rank,contributions}=g.pending!
+  for (const part of contributions??[{from:source,amount}])
+    penalize(g,part.from,actor,part.amount,rank,!g.rules.cards[rank].drawEndsTurn)
+  g.pending=null
+  g.lastEvent='Seri cezası karşılandı.'
+  if(g.rules.cards[rank].drawEndsTurn || g.skips[actor]) advance(g)
+}
+function needsOrdinaryDraw(g:Game):boolean {
+  return g.phase==='playing' && !g.extra && !g.pending && g.stock.length>0 &&
+    !g.hands[g.turn].some(c=>playable(g,c))
+}
+function resolveOrdinaryDraws(g:Game) {
+  const initialStock=g.stock.length
+  while(needsOrdinaryDraw(g)) {
+    const actor=g.turn, card=g.stock.pop()!
+    g.hands[actor].push(card)
+    g.announced[actor]=false
+    g.passed=[]
+    if(playable(g,card)) break
+    advance(g)
   }
-  advance(g)
+  const count=initialStock-g.stock.length
+  if(count) g.lastEvent+=' '+count+' kart otomatik çekildi.'
 }
 function pass(g:Game,actor:string,timeout=false) {
   if(!g.extra && !g.stock.length && !g.pending && !g.hands[actor].some(c=>playable(g,c))) {
@@ -329,23 +344,27 @@ export function applyMove(state:Game,actor:string,input:unknown):Game {
     settle(g)
   } else if(move.type==='nextRound') {
     if(g.phase!=='roundEnd') fail('Yeni el başlatılamaz.')
-    const next=createGame(g.ids,g.rules)
-    next.totals=g.totals;next.history=g.history;next.round=g.round+1
-    next.turn=g.ids[(next.round-1)%g.ids.length];next.version=g.version+1
+    const next=dealRound(g.ids,g.rules,g.round+1)
+    next.totals=g.totals;next.history=g.history;next.version=g.version+1
     return next
   } else {
     if(g.phase!=='playing') fail('El hamle almıyor.')
+    // Older saved turns can still be waiting for a manual ordinary draw.
+    const legacyDraw=move.type==='draw' && g.turn===actor && needsOrdinaryDraw(g)
+    resolveOrdinaryDraws(g)
     if(move.type==='timeout') {
       if(g.deadline===null || Date.now()<g.deadline) fail('Hamle süresi dolmadı.')
-      if(g.pending && !g.extra) draw(g,g.turn)
+      if(g.pending && !g.extra) collectSeries(g,g.turn)
       else pass(g,g.turn,true)
+    } else if(legacyDraw) {
+      if(g.deadline!==null && Date.now()>=g.deadline) fail('Hamle süresi doldu.')
     } else {
       if(g.turn!==actor || g.skips[actor]) fail('Hamle sırası sende değil.')
       if(g.deadline!==null && Date.now()>=g.deadline) fail('Hamle süresi doldu.')
       const allowed=legal(g,actor)
       switch(move.type) {
         case 'play': play(g,actor,move.cardId,move.suit);break
-        case 'draw': if(!allowed.draw) fail('Kart çekilemez.');draw(g,actor);break
+        case 'draw': if(!allowed.draw) fail('Kart çekilemez.');collectSeries(g,actor);break
         case 'pass': if(!allowed.pass) fail('Pas geçilemez.');pass(g,actor);break
         case 'last':
           if(!allowed.last) fail('Son kart uyarısı verilemez.')
@@ -354,12 +373,17 @@ export function applyMove(state:Game,actor:string,input:unknown):Game {
       }
     }
   }
+  resolveOrdinaryDraws(g)
   g.version++
   if(move.type!=='last') timer(g)
   return g
 }
 export function viewGame(g:Game,actor:string) {
   if(!g.ids.includes(actor)) fail('Bu masada üye değilsin.')
+  if(needsOrdinaryDraw(g)) {
+    g=structuredClone(g)
+    resolveOrdinaryDraws(g)
+  }
   const d=g.result
   const settlement=g.scoring
   const activePlayer=settlement?.order[settlement.cursor]

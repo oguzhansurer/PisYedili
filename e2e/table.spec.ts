@@ -68,10 +68,10 @@ test('beş yalıtılmış oturum aynı masada oynar, tekrarlar ve yeniden bağla
     await press(host.page,'start',/^Kartları dağıt$/)
     const views=await Promise.all(players.map(read))
     const allCards=views.flatMap(v=>v.room!.game!.hand.map(c=>c.id))
-    expect(new Set(allCards).size).toBe(35)
+    expect(new Set(allCards).size).toBe(allCards.length)
     for(const v of views){
       const g=v.room!.game!
-      expect(g.hand.length).toBe(7);expect(g.deckCount).toBe(70);expect(g.players).toHaveLength(5)
+      expect(g.hand.length).toBeGreaterThanOrEqual(7);expect(g.deckCount+allCards.length+1).toBe(106);expect(g.players).toHaveLength(5)
       expect(g).not.toHaveProperty('stock');expect(g).not.toHaveProperty('hands');expect(g).not.toHaveProperty('revealedHands')
       const privateResponse=JSON.stringify(v),own=new Set(g.hand.map(c=>c.id))
       for(const id of allCards.filter(id=>!own.has(id)))expect(privateResponse).not.toContain(id)
@@ -98,23 +98,38 @@ test('beş yalıtılmış oturum aynı masada oynar, tekrarlar ve yeniden bağla
     await portraitPage.goto(origin)
     await expect(portraitPage.getByText('Oynamak için telefonunu yatay çevir')).toBeVisible()
     await expect(table.locator('.hand')).toBeVisible()
-    const game=views[0].room!.game!
-    const response=host.page.waitForResponse(r=>isAction(r,'move'))
+    const activeIndex=views.findIndex(v=>v.me.id===views[0].room!.game!.turn)
+    const active=players[activeIndex]
+    if(active!==host)await active.page.reload()
+    const activeTable=active.page.locator('.game-frame')
+    const game=views[activeIndex].room!.game!
+    const names=game.players.map(p=>views.find(v=>v.me.id===p.id)!.me.nickname)
+    const mySeat=names.indexOf(views[activeIndex].me.nickname)
+    const positions=[]
+    for(let i=0;i<4;i++){
+      const opponent=activeTable.locator('.seat-'+i)
+      await expect(opponent.locator('.player-name')).toHaveText(names[(mySeat+i+1)%5])
+      const bounds=await opponent.boundingBox()
+      expect(bounds).toBeTruthy()
+      positions.push(bounds!.x+bounds!.width/2)
+    }
+    expect(positions).toEqual([...positions].sort((a,b)=>b-a))
+    const response=active.page.waitForResponse(r=>isAction(r,'move'))
     if(game.legal.play.length){
       const c=game.hand.find(card=>card.id===game.legal.play[0])!
-      const button=table.locator('.hand-card').nth(game.hand.findIndex(card=>card.id===c.id))
+      const button=activeTable.locator('.hand-card').nth(game.hand.findIndex(card=>card.id===c.id))
       await button.tap()
-      if(game.rules.cards[c.rank].chooseSuit)await host.page.getByRole('button',{name:'♠ Maça',exact:true}).click()
-    } else await table.locator('.draw-pile').tap()
+      if(game.rules.cards[c.rank].chooseSuit)await active.page.getByRole('button',{name:'♠ Maça',exact:true}).click()
+    } else await activeTable.locator('.draw-pile').tap()
     const played=await response
     expect(played.status()).toBe(200)
     const payload=played.request().postDataJSON()
     const playedView=await played.json() as Snapshot
-    const duplicate=await api(host,payload)
+    const duplicate=await api(active,payload)
     expect(duplicate.status).toBe(200);expect(duplicate.cache).toContain('no-store')
     expect(duplicate.data.room.version).toBe(playedView.room!.version)
     expect(duplicate.data.room.game.hand).toEqual(playedView.room!.game!.hand)
-    const old=await api(host,{...payload,operationId:randomUUID()})
+    const old=await api(active,{...payload,operationId:randomUUID()})
     expect(old.status).toBe(409)
     const everyone=await Promise.all(players.map(read))
     expect(new Set(everyone.map(v=>v.room!.version)).size).toBe(1)

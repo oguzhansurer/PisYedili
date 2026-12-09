@@ -38,28 +38,31 @@ describe('beş oturum ve PostgreSQL',()=>{
     for(const id of ids.slice(1,5)) await change(id,{action:'ready',ready:true})
     await change(ids[0],{action:'start'})
     const views=await Promise.all(ids.slice(0,5).map(room))
-    expect(new Set(views.flatMap(v=>v.game!.hand.map(c=>c.id))).size).toBe(35)
+    const cards=views.flatMap(v=>v.game!.hand.map(c=>c.id))
+    expect(new Set(cards).size).toBe(cards.length)
     views.forEach((v,i)=>{
-      expect(v.game!.deckCount).toBe(70)
+      expect(v.game!.hand.length).toBeGreaterThanOrEqual(7)
+      expect(v.game!.deckCount+cards.length+1).toBe(106)
       for(const c of views[(i+1)%5].game!.hand) expect(JSON.stringify(v)).not.toContain(c.id)
       expect(v.game).not.toHaveProperty('stock')
       expect(v.game).not.toHaveProperty('hands')
     })
   })
   it('eşzamanlı hamlelerden biri işlenir ve tekrar puanlanmaz',async()=>{
-    const start=await room(ids[0])
+    const actor=(await room(ids[0])).game!.turn
+    const start=await room(actor)
     const id=start.game!.legal.play[0],card=start.game!.hand.find(c=>c.id===id)
     const move=card?{type:'play',cardId:id,...(card.rank==='J'?{suit:'clubs'}:{})}:{type:'draw'}
     const a={action:'move',roomId,version:start.version,operationId:crypto.randomUUID(),move}
     const b={...a,operationId:crypto.randomUUID()}
-    const results=await Promise.allSettled([execute(db,ids[0],a),execute(db,ids[0],b)])
+    const results=await Promise.allSettled([execute(db,actor,a),execute(db,actor,b)])
     expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(1)
     const used=results[0].status==='fulfilled'?a:b
-    const after=await execute(db,ids[0],used)
+    const after=await execute(db,actor,used)
     expect(after.room!.version).toBe(start.version+1)
     expect(after.room!.game!.version).toBe(start.game!.version+1)
-    await expect(execute(db,ids[0],{...used,move:{type:'pass'}})).rejects.toMatchObject({status:409})
-    expect((await room(ids[0])).game!.hand).toEqual(after.room!.game!.hand)
+    await expect(execute(db,actor,{...used,move:{type:'pass'}})).rejects.toMatchObject({status:409})
+    expect((await room(actor)).game!.hand).toEqual(after.room!.game!.hand)
   })
   it('RLS kimliğe özel sinyalleri sınırlar ve özel tabloları kapatır',async()=>{
     await pg.exec('set role authenticated')
